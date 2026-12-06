@@ -357,10 +357,9 @@ export async function mediaExists(context: DbContext, key: string) {
 
 export async function getLinkedMoments(context: DbContext, key: string) {
   const moments = await MediaRepo.getMomentsByMediaKey(context.db, key);
-  // A Moment with images has no video, so a blank text is an image Moment.
   return moments.map((moment) => ({
     id: moment.id,
-    title: momentHeading({ text: moment.text, hasVideo: false }),
+    title: momentHeading(moment),
     postedAt: moment.postedAt,
   }));
 }
