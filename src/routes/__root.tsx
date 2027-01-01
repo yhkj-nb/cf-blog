@@ -10,6 +10,7 @@ import {
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { lazy, Suspense, type ComponentType } from "react";
 import { ColourSchemeProvider } from "@/components/common/colour-scheme-provider";
+import { SiteTranslator } from "@/components/common/site-translator";
 import { getFuwariThemeStyle } from "@/components/layout/document-style";
 import { siteConfigQuery } from "@/features/config/queries";
 import {
@@ -145,6 +146,10 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         themePreview?.id ?? siteConfig?.theme.id,
       ),
   });
+  const isPublicPage = useRouterState({
+    select: (state) =>
+      state.matches.some((match) => match.routeId === "/_public"),
+  });
 
   return (
     <html
@@ -164,6 +169,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           </Suspense>
         </ClientOnly>
         <Scripts />
+        <SiteTranslator enabled={isPublicPage} />
       </body>
     </html>
   );
