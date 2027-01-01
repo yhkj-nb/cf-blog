@@ -128,7 +128,7 @@ describe("MediaService", () => {
       );
     });
 
-    it("refuses a file whose bytes are not the declared type", async () => {
+    it("refuses a file whose bytes are no accepted image type", async () => {
       const result = await MediaService.upload(adminContext, {
         file: new File(["just text"], "fake.png", { type: "image/png" }),
       });
@@ -1051,7 +1051,7 @@ describe("MediaService", () => {
       ).toEqual([[mediaPurgeTarget(media.key)]]);
     });
 
-    it("refuses a replacement whose bytes are not the declared type", async () => {
+    it("refuses a replacement whose bytes are no accepted image type", async () => {
       const media = unwrap(
         await MediaService.upload(adminContext, {
           file: pngFile("keep.png", "old"),
@@ -1066,6 +1066,45 @@ describe("MediaService", () => {
 
       expect(result.error?.reason).toBe("MEDIA_INVALID");
       expect(Storage.putToR2).not.toHaveBeenCalled();
+    });
+
+    it("judges a replacement by its bytes, not by the type it declares", async () => {
+      const media = unwrap(
+        await MediaService.upload(adminContext, {
+          file: jpegFile("keep.jpg", 64),
+        }),
+      );
+      vi.mocked(Storage.putToR2).mockClear();
+      const jpegBytes = await jpegFile("shot.jpg", 32).arrayBuffer();
+
+      // A JPEG left under a PNG's name and type still replaces a JPEG.
+      const replaced = unwrap(
+        await MediaService.replaceImage(adminContext, {
+          key: media.key,
+          file: new File([jpegBytes], "shot.png", { type: "image/png" }),
+        }),
+      );
+      expect(replaced).toMatchObject({
+        fileName: "shot.jpg",
+        mimeType: "image/jpeg",
+      });
+      const [, stored] = vi.mocked(Storage.putToR2).mock.calls[0];
+      expect(stored.type).toBe("image/jpeg");
+
+      // And one declared as the PNG it replaces is still another type.
+      const png = unwrap(
+        await MediaService.upload(adminContext, {
+          file: pngFile("flat.png", "old"),
+        }),
+      );
+      const refused = await MediaService.replaceImage(adminContext, {
+        key: png.key,
+        file: new File([jpegBytes], "flat.png", { type: "image/png" }),
+      });
+      expect(refused.error).toEqual({
+        reason: "MEDIA_INVALID",
+        detail: "TYPE_CHANGED",
+      });
     });
 
     it("refuses a replacement of another image type, writing nothing", async () => {
@@ -1346,6 +1385,119 @@ describe("MediaService", () => {
         detail: "TYPE_MISMATCH",
       });
       vi.unstubAllGlobals();
+    });
+
+    describe("reading the remote body", () => {
+      const CHUNK = 64 * 1024;
+
+      /**
+       * An image body of `size` bytes, produced only as it is read. Counts
+       * the bytes asked of it and notes a cancel; with `failAt`, the read
+       * that reaches that byte fails, as a dropped connection does.
+       */
+      function remoteBody(size: number, options: { failAt?: number } = {}) {
+        const seen = { pulled: 0, cancelled: false };
+        const stream = new ReadableStream<Uint8Array>(
+          {
+            pull(controller) {
+              if (
+                options.failAt !== undefined &&
+                seen.pulled >= options.failAt
+              ) {
+                controller.error(new Error("connection lost"));
+                return;
+              }
+              const chunk = new Uint8Array(Math.min(CHUNK, size - seen.pulled));
+              if (seen.pulled === 0) chunk.set(PNG_SIGNATURE);
+              seen.pulled += chunk.byteLength;
+              controller.enqueue(chunk);
+              if (seen.pulled >= size) controller.close();
+            },
+            cancel() {
+              seen.cancelled = true;
+            },
+          },
+          // Nothing is produced ahead of a read, so `pulled` is what was read.
+          { highWaterMark: 0 },
+        );
+        return { stream, seen };
+      }
+
+      async function importBody(stream: ReadableStream, init: ResponseInit) {
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (input: URL) => {
+            const url = new URL(input);
+            if (url.hostname === "cloudflare-dns.com") {
+              return Response.json({
+                Status: 0,
+                Answer:
+                  url.searchParams.get("type") === "A"
+                    ? [{ type: 1, data: "93.184.216.34" }]
+                    : [],
+              });
+            }
+            return new Response(stream, init);
+          }),
+        );
+        try {
+          return await MediaService.importFromUrl(adminContext, {
+            url: "https://example.com/photos/a.png",
+          });
+        } finally {
+          vi.unstubAllGlobals();
+        }
+      }
+
+      const png = { "content-type": "image/png" };
+      const tooLarge = { reason: "MEDIA_INVALID", detail: "TOO_LARGE" };
+
+      it("refuses a declared length over the cap without reading the body", async () => {
+        const size = MAX_FILE_SIZE * 4;
+        const { stream, seen } = remoteBody(size);
+        const result = await importBody(stream, {
+          headers: { ...png, "content-length": String(size) },
+        });
+        expect(result.error).toEqual(tooLarge);
+        expect(seen).toEqual({ pulled: 0, cancelled: true });
+      });
+
+      it.each([
+        ["no declared length", {}],
+        ["a declared length below the real one", { "content-length": "1024" }],
+      ])("stops reading at the cap with %s", async (_case, headers) => {
+        const { stream, seen } = remoteBody(MAX_FILE_SIZE * 4);
+        const result = await importBody(stream, {
+          headers: { ...png, ...headers },
+        });
+        expect(result.error).toEqual(tooLarge);
+        expect(seen.pulled).toBeLessThanOrEqual(MAX_FILE_SIZE + CHUNK);
+        expect(seen.cancelled).toBe(true);
+      });
+
+      it("accepts a body of exactly the cap", async () => {
+        const { stream } = remoteBody(MAX_FILE_SIZE);
+        const result = await importBody(stream, {
+          headers: { ...png, "content-length": String(MAX_FILE_SIZE) },
+        });
+        expect(unwrap(result).sizeInBytes).toBe(MAX_FILE_SIZE);
+      });
+
+      it("reports a body that fails midway as a failed import", async () => {
+        const { stream } = remoteBody(MAX_FILE_SIZE, { failAt: CHUNK * 2 });
+        const result = await importBody(stream, { headers: png });
+        expect(result.error).toEqual({ reason: "MEDIA_IMPORT_FAILED" });
+      });
+
+      it.each([
+        ["an error status", { status: 404, headers: png }],
+        ["another type", { headers: { "content-type": "text/html" } }],
+      ])("discards the body of a response with %s", async (_case, init) => {
+        const { stream, seen } = remoteBody(MAX_FILE_SIZE);
+        const result = await importBody(stream, init);
+        expect(result.error).not.toBeNull();
+        expect(seen).toEqual({ pulled: 0, cancelled: true });
+      });
     });
 
     it.each([

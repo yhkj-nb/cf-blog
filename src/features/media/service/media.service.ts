@@ -9,46 +9,52 @@ import {
   ACCEPTED_IMAGE_TYPES,
   MAX_FILE_SIZE,
 } from "@/features/media/media.schema";
+import { momentHeading } from "@/features/moments/utils/moment-heading";
 import { getImageDimensions } from "@/features/media/utils/image-dimensions";
-import { matchesDeclaredImageType } from "@/features/media/utils/image-signature";
+import { sniffImageType } from "@/features/media/utils/image-signature";
 import {
   cleanMediaName,
-  getContentTypeFromKey,
-  getOriginalImageUrl,
-  getTransformSourceUrl,
   importedMediaName,
   imageExtensionOf,
   isSameImageType,
-  parseImageTransform,
-  isGifKey,
 } from "@/features/media/utils/media.utils";
 import { purgeWorkersCache } from "@/features/cache/workers-cache";
 import { mediaPurgeTarget } from "@/features/cache/workers-cache-policy";
 import * as PostMediaRepo from "@/features/posts/data/post-media.data";
-import { CACHE_CONTROL } from "@/lib/constants";
 import { fetchPublicUrl } from "@/lib/http/public-fetch";
 import { err, ok } from "@/lib/errors";
-import { momentHeading } from "@/features/moments/utils/moment-heading";
 
 function mediaInvalid(detail: MediaInvalidDetail) {
   return err({ reason: "MEDIA_INVALID" as const, detail });
+}
+
+/**
+ * The file as the image its bytes are, or null when they are no accepted
+ * image type. A real image under another type's name and content type (a
+ * JPEG a clipboard tool left called `.png`) comes back renamed and retyped,
+ * so the stored key, the served content type and the Media record all agree
+ * with the bytes.
+ */
+function asActualImage(file: File, buffer: ArrayBuffer): File | null {
+  const type = sniffImageType(buffer);
+  if (!type) return null;
+  if (isSameImageType(type, file.type)) return file;
+  return new File([buffer], importedMediaName(file.name, type), { type });
 }
 
 export async function upload(
   context: DbContext & { executionCtx: ExecutionContext },
   input: { file: File },
 ) {
-  const { file } = input;
-
-  const buffer = await file.arrayBuffer();
-  if (!matchesDeclaredImageType(buffer, file.type)) {
+  const buffer = await input.file.arrayBuffer();
+  const file = asActualImage(input.file, buffer);
+  if (!file) {
     return mediaInvalid("TYPE_MISMATCH");
   }
   const dimensions = getImageDimensions(buffer);
   const width = dimensions?.width;
   const height = dimensions?.height;
 
-  // 图片存储走免费图床链（替换 R2），返回的 key/url 即图床公开 URL
   const uploaded = await Storage.uploadImage(context.env, file);
 
   try {
@@ -67,30 +73,34 @@ export async function upload(
   } catch (error) {
     console.error(
       JSON.stringify({
-        message: "media db insert failed, rolling back upload",
+        message: "media db insert failed, rolling back free imagebed upload",
         key: uploaded.key,
         error: error instanceof Error ? error.message : String(error),
       }),
     );
     context.executionCtx.waitUntil(
-      Storage.deleteImageStorage(context.env, uploaded.key).catch(
-        (rollbackError) =>
-          console.error(
-            JSON.stringify({
-              message: "upload rollback delete failed",
-              key: uploaded.key,
-              error:
-                rollbackError instanceof Error
-                  ? rollbackError.message
-                  : String(rollbackError),
-            }),
-          ),
+      Storage.deleteImageStorage(context.env, uploaded.key).catch((rollbackError) =>
+        console.error(
+          JSON.stringify({
+            message: "image rollback delete failed",
+            key: uploaded.key,
+            error:
+              rollbackError instanceof Error
+                ? rollbackError.message
+                : String(rollbackError),
+          }),
+        ),
       ),
     );
     return err({ reason: "MEDIA_RECORD_CREATE_FAILED" });
   }
 }
 
+/**
+ * Deletes one image. With `withRevisions`, an image only Post Revisions use is
+ * deleted together with those revisions; anything current that uses it still
+ * refuses the delete, and then no revision is deleted either.
+ */
 export async function deleteImage(
   context: DbContext & { executionCtx: ExecutionContext },
   key: string,
@@ -109,7 +119,6 @@ export async function deleteImage(
       ? err({ reason: "MEDIA_IN_USE" })
       : err({ reason: "MEDIA_NOT_FOUND" });
   }
-  // 免费图床链：删除外部图床上的图片（替换上游的 deleteFromR2）
   context.executionCtx.waitUntil(
     Storage.deleteImageStorage(context.env, key).catch((deleteError) =>
       console.error(
@@ -143,8 +152,22 @@ export async function isMediaInUse(context: DbContext, key: string) {
   return await PostMediaRepo.isMediaInUse(context.db, key);
 }
 
+export async function mediaExists(context: DbContext, key: string) {
+  return (await MediaRepo.findMediaByKey(context.db, key)) !== null;
+}
+
 export async function getLinkedPosts(context: DbContext, key: string) {
   return await PostMediaRepo.getPostsByMediaKey(context.db, key);
+}
+
+/** The Moments that show the image, titled as the Admin's other Moment lists title them. */
+export async function getLinkedMoments(context: DbContext, key: string) {
+  const moments = await MediaRepo.getMomentsByMediaKey(context.db, key);
+  return moments.map((moment) => ({
+    id: moment.id,
+    title: momentHeading(moment),
+    postedAt: moment.postedAt,
+  }));
 }
 
 export async function getLinkedMediaKeys(
@@ -184,8 +207,6 @@ export async function updateMediaName(
  * public pages and editor alike, serves the new file from then on. The new
  * file must be the same image type: the key's extension and the content type
  * served at it would otherwise disagree.
- *
- * R2 已移除：替换为重新上传到免费图床链，返回新的外部公开 URL。
  */
 export async function replaceImage(
   context: DbContext & { executionCtx: ExecutionContext },
@@ -197,21 +218,23 @@ export async function replaceImage(
   }
 
   const buffer = await input.file.arrayBuffer();
-  if (!matchesDeclaredImageType(buffer, input.file.type)) {
+  const file = asActualImage(input.file, buffer);
+  if (!file) {
     return mediaInvalid("TYPE_MISMATCH");
   }
-  if (!isSameImageType(input.file.type, existing.mimeType)) {
+  if (!isSameImageType(file.type, existing.mimeType)) {
     return mediaInvalid("TYPE_CHANGED");
   }
   const dimensions = getImageDimensions(buffer);
-  const uploaded = await Storage.uploadImage(context.env, input.file);
+  const uploaded = await Storage.uploadImage(context.env, file);
   // 图片走免费图床链，每次返回新的外部公开 URL
   const url = `${uploaded.url}?v=${Date.now()}`;
   const updated = await MediaRepo.updateMediaFile(context.db, input.key, {
     url,
-    fileName: cleanMediaName(input.file.name) || existing.fileName,
-    mimeType: input.file.type || existing.mimeType,
-    sizeInBytes: input.file.size,
+    fileName:
+      (input.file.name && cleanMediaName(file.name)) || existing.fileName,
+    mimeType: file.type || existing.mimeType,
+    sizeInBytes: file.size,
     width: dimensions?.width,
     height: dimensions?.height,
   });
@@ -267,6 +290,7 @@ export async function importFromUrl(
   const response = fetched.data;
 
   if (!response.ok) {
+    await response.discardBody();
     return err({ reason: "MEDIA_IMPORT_FAILED" });
   }
 
@@ -275,15 +299,26 @@ export async function importFromUrl(
     .trim()
     .toLowerCase();
   if (!ACCEPTED_IMAGE_TYPES.includes(mime)) {
+    await response.discardBody();
     return mediaInvalid("TYPE_UNRECOGNIZED");
   }
 
-  const buffer = await response.arrayBuffer();
+  const body = await response.readBody(MAX_FILE_SIZE);
+  if (body.error) {
+    const { reason } = body.error;
+    switch (reason) {
+      case "TOO_LARGE":
+        return mediaInvalid("TOO_LARGE");
+      case "UNREACHABLE":
+        return err({ reason: "MEDIA_IMPORT_FAILED" });
+      default:
+        reason satisfies never;
+        return err({ reason: "MEDIA_IMPORT_FAILED" });
+    }
+  }
+  const buffer = body.data;
   if (buffer.byteLength === 0) {
     return mediaInvalid("EMPTY");
-  }
-  if (buffer.byteLength > MAX_FILE_SIZE) {
-    return mediaInvalid("TOO_LARGE");
   }
 
   const file = new File(
@@ -312,29 +347,6 @@ function lastPathPart(url: URL) {
   }
 }
 
-// An SVG opened at its own address is a document on the site origin. Served
-// as a sandboxed document with no script source it cannot run script, and
-// nosniff keeps any image from being read as another type. As an <img>, an
-// SVG never runs script anyway, so this changes nothing on the site's pages.
-const IMAGE_SECURITY_HEADERS = {
-  "Content-Security-Policy":
-    "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox",
-  "X-Content-Type-Options": "nosniff",
-} as const;
-
-function withImageHeaders(
-  response: Response,
-  cacheControl: Record<string, string>,
-) {
-  for (const [name, value] of Object.entries({
-    ...cacheControl,
-    ...IMAGE_SECURITY_HEADERS,
-  })) {
-    response.headers.set(name, value);
-  }
-  return response;
-}
-
 /**
  * R2 存储已移除：用户图片与站点资源均存储在外部免费图床，直接以公开 URL 访问，
  * 不再经过 /images/{key} 代理。若 key 本身是外部 URL，直接重定向；否则 404。
@@ -348,18 +360,4 @@ export async function handleImageRequest(
     return Response.redirect(key, 302);
   }
   return new Response("Image not found", { status: 404 });
-}
-
-
-export async function mediaExists(context: DbContext, key: string) {
-  return (await MediaRepo.findMediaByKey(context.db, key)) !== null;
-}
-
-export async function getLinkedMoments(context: DbContext, key: string) {
-  const moments = await MediaRepo.getMomentsByMediaKey(context.db, key);
-  return moments.map((moment) => ({
-    id: moment.id,
-    title: momentHeading(moment),
-    postedAt: moment.postedAt,
-  }));
 }
