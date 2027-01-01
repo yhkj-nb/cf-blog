@@ -1,4 +1,4 @@
-import { Check, CircleAlert } from "lucide-react";
+import { Check, CircleAlert, ShieldCheck } from "lucide-react";
 import { type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -53,7 +53,26 @@ export function LoginPage({
       {step === "email" && (
         <>
           <Button
-            variant={isEmailConfigured ? "regular" : "primary"}
+            variant="primary"
+            size="lg"
+            onClick={socialLogin.handleUnifiedLogin}
+            disabled={busy}
+            loading={socialLogin.isLoading}
+            icon={<ShieldCheck size={18} />}
+            className="auth-action"
+          >
+            {socialLogin.isLoading
+              ? m.login_social_connecting()
+              : m.login_unified_continue()}
+          </Button>
+          {socialLogin.errorMessage && (
+            <StatusText error>{socialLogin.errorMessage}</StatusText>
+          )}
+          <div className="auth-divider">
+            <span>{m.login_email_alternative()}</span>
+          </div>
+          <Button
+            variant="regular"
             size="lg"
             onClick={socialLogin.handleGithubLogin}
             disabled={busy}
@@ -65,14 +84,6 @@ export function LoginPage({
               ? m.login_social_connecting()
               : m.login_github_continue()}
           </Button>
-          {socialLogin.errorMessage && (
-            <StatusText error>{socialLogin.errorMessage}</StatusText>
-          )}
-          {isEmailConfigured && (
-            <div className="auth-divider">
-              <span>{m.login_email_alternative()}</span>
-            </div>
-          )}
         </>
       )}
       {step === "name" ? (

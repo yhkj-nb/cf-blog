@@ -12,6 +12,11 @@ const serverEnvSchema = z.object({
   LOCALE: localeSchema.catch("zh"),
   GITHUB_CLIENT_ID: z.string(),
   GITHUB_CLIENT_SECRET: z.string(),
+  // Yunhen unified login (OAuth2 Authorization Code + PKCE). Optional so
+  // local dev and tests keep working without the production client credentials.
+  UNIFIED_CLIENT_ID: z.string().optional(),
+  UNIFIED_CLIENT_SECRET: z.string().optional(),
+  UNIFIED_ISSUER_URL: z.string().optional(),
   DOMAIN: domainSchema,
   ENVIRONMENT: z.enum(["dev", "prod", "test"]).optional(),
   UMAMI_WEBSITE_ID: z.string().optional(),

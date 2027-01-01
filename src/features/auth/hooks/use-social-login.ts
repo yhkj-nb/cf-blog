@@ -17,14 +17,14 @@ export function useSocialLogin(options: UseSocialLoginOptions) {
   const previousLocation = usePreviousLocation();
   const callbackURL = normalizeRedirectUrl(redirectTo, previousLocation);
 
-  const handleGithubLogin = async () => {
+  const signInWith = async (provider: "yunhen" | "github") => {
     if (isLoading) return;
 
     setIsLoading(true);
     setErrorMessage(null);
     try {
       const { error } = await getAuthClient().signIn.social({
-        provider: "github",
+        provider,
         errorCallbackURL: `${window.location.origin}/login`,
         callbackURL,
       });
@@ -39,10 +39,14 @@ export function useSocialLogin(options: UseSocialLoginOptions) {
     }
   };
 
+  const handleUnifiedLogin = () => signInWith("yunhen");
+  const handleGithubLogin = () => signInWith("github");
+
   return {
     isLoading,
     errorMessage,
     turnstilePending: false,
+    handleUnifiedLogin,
     handleGithubLogin,
   };
 }

@@ -4,6 +4,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { getSessionFromCtx } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { emailOTP } from "better-auth/plugins";
+import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { renderToStaticMarkup } from "react-dom/server";
 import { resolveSiteConfig } from "@/features/config/config.resolve";
 import * as ConfigRepo from "@/features/config/data/config.data";
@@ -68,8 +69,14 @@ export function getAuth({ db, env }: { db: DB; env: Env }) {
     LOCALE,
     GITHUB_CLIENT_ID,
     GITHUB_CLIENT_SECRET,
+    UNIFIED_CLIENT_ID,
+    UNIFIED_CLIENT_SECRET,
+    UNIFIED_ISSUER_URL,
   } = serverEnv(env);
   const config = createAuthConfig();
+  const unifiedIssuer = (
+    UNIFIED_ISSUER_URL || "https://accounts.yhkj.de5.net"
+  ).replace(/\/+$/, "");
 
   return betterAuth({
     ...config,
@@ -135,6 +142,41 @@ export function getAuth({ db, env }: { db: DB; env: Env }) {
     },
     plugins: [
       ...config.plugins,
+      ...(UNIFIED_CLIENT_ID && UNIFIED_CLIENT_SECRET
+        ? [
+            genericOAuth({
+              config: [
+                {
+                  providerId: "yunhen",
+                  name: "云痕统一登录",
+                  clientId: UNIFIED_CLIENT_ID,
+                  clientSecret: UNIFIED_CLIENT_SECRET,
+                  authorizationUrl: `${unifiedIssuer}/oauth/authorize`,
+                  tokenUrl: `${unifiedIssuer}/oauth/token`,
+                  userInfoUrl: `${unifiedIssuer}/oauth/userinfo`,
+                  redirectURI: `${BETTER_AUTH_URL.replace(/\/+$/, "")}/api/auth/oauth2/callback/yunhen`,
+                  scopes: ["openid", "profile", "email"],
+                  pkce: true,
+                  authentication: "post",
+                  // The IdP returns OIDC `sub` rather than `id`.
+                  accountSubject: ({ profile }) =>
+                    String(profile.sub ?? profile.id ?? ""),
+                  mapProfileToUser: (profile) => ({
+                    name:
+                      typeof profile.name === "string" && profile.name
+                        ? profile.name
+                        : undefined,
+                    image:
+                      typeof profile.picture === "string" && profile.picture
+                        ? profile.picture
+                        : undefined,
+                    emailVerified: profile.email_verified === true,
+                  }),
+                },
+              ],
+            }),
+          ]
+        : []),
       emailOTP({
         otpLength: 6,
         expiresIn: 10 * 60,
