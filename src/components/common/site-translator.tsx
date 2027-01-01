@@ -23,9 +23,11 @@ interface TranslatorApi {
   };
   request: {
     api: {
+      host: string[];
       language: Array<{ id: string; name: string }> | string;
     };
   };
+  storage: { set: (key: string, value: unknown) => void };
   listener: { start: () => void; reset: () => void };
   ignore: { tag: string[] };
   execute: () => void;
@@ -72,6 +74,14 @@ function initTranslator() {
   if (!t) return false;
   t.language.setLocal(LOCAL_LANGUAGE);
   t.request.api.language = [...TRANSLATOR_LANGUAGES];
+  // The upstream's HTTPS API fails TLS handshakes in modern browsers, so
+  // translate.js talks to our same-origin Worker proxy instead (which uses
+  // plain HTTP upstream). Drop any cached host measurements from the old API.
+  const proxyHost = `${window.location.origin}/api/translate/`;
+  t.request.api.host = [proxyHost];
+  t.storage.set("speedDetectionControl_hostQueue", "");
+  t.storage.set("speedDetectionControl_lasttime", "0");
+  t.storage.set("speedDetectionControl_hostQueueIndex", "0");
   // The switcher lives in the menu and the navbar (see language-switcher.tsx);
   // translate.js's own floating select stays off.
   t.selectLanguageTag.show = false;

@@ -63,6 +63,7 @@ import { Route as AdminSettingsMaintenanceRouteImport } from './routes/admin/set
 import { Route as AdminSettingsNotificationsRouteImport } from './routes/admin/settings/notifications'
 import { Route as AdminSettingsSiteRouteImport } from './routes/admin/settings/site'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
+import { Route as ApiTranslateSplatRouteImport } from './routes/api.translate.$'
 import { Route as AdminPostsEditIdRouteRouteImport } from './routes/admin/posts/edit.$id/route'
 import { Route as AdminPostsEditIdIndexRouteImport } from './routes/admin/posts/edit.$id/index'
 import { Route as AdminPostsEditIdHistoryRouteImport } from './routes/admin/posts/edit.$id/history'
@@ -339,6 +340,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => ApiAuthRoute,
 } as any)
+const ApiTranslateSplatRoute = ApiTranslateSplatRouteImport.update({
+  id: '/api/translate/$',
+  path: '/api/translate/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminPostsEditIdRouteRoute = AdminPostsEditIdRouteRouteImport.update({
   id: '/edit/$id',
   path: '/edit/$id',
@@ -407,6 +413,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings/notifications': typeof AdminSettingsNotificationsRoute
   '/admin/settings/site': typeof AdminSettingsSiteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/translate/$': typeof ApiTranslateSplatRoute
   '/moments/': typeof PublicMomentsIndexRoute
   '/admin/access/': typeof AdminAccessIndexRoute
   '/admin/friend-links/': typeof AdminFriendLinksIndexRoute
@@ -460,6 +467,7 @@ export interface FileRoutesByTo {
   '/admin/settings/notifications': typeof AdminSettingsNotificationsRoute
   '/admin/settings/site': typeof AdminSettingsSiteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/translate/$': typeof ApiTranslateSplatRoute
   '/moments': typeof PublicMomentsIndexRoute
   '/admin/access': typeof AdminAccessIndexRoute
   '/admin/friend-links': typeof AdminFriendLinksIndexRoute
@@ -520,6 +528,7 @@ export interface FileRoutesById {
   '/admin/settings/notifications': typeof AdminSettingsNotificationsRoute
   '/admin/settings/site': typeof AdminSettingsSiteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/translate/$': typeof ApiTranslateSplatRoute
   '/_public/moments/': typeof PublicMomentsIndexRoute
   '/admin/access/': typeof AdminAccessIndexRoute
   '/admin/friend-links/': typeof AdminFriendLinksIndexRoute
@@ -579,6 +588,7 @@ export interface FileRouteTypes {
     | '/admin/settings/notifications'
     | '/admin/settings/site'
     | '/api/auth/$'
+    | '/api/translate/$'
     | '/moments/'
     | '/admin/access/'
     | '/admin/friend-links/'
@@ -632,6 +642,7 @@ export interface FileRouteTypes {
     | '/admin/settings/notifications'
     | '/admin/settings/site'
     | '/api/auth/$'
+    | '/api/translate/$'
     | '/moments'
     | '/admin/access'
     | '/admin/friend-links'
@@ -691,6 +702,7 @@ export interface FileRouteTypes {
     | '/admin/settings/notifications'
     | '/admin/settings/site'
     | '/api/auth/$'
+    | '/api/translate/$'
     | '/_public/moments/'
     | '/admin/access/'
     | '/admin/friend-links/'
@@ -720,6 +732,7 @@ export interface RootRouteChildren {
   MomentsAtomDotxmlRoute: typeof MomentsAtomDotxmlRoute
   MomentsFeedDotjsonRoute: typeof MomentsFeedDotjsonRoute
   MomentsRssDotxmlRoute: typeof MomentsRssDotxmlRoute
+  ApiTranslateSplatRoute: typeof ApiTranslateSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1102,6 +1115,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof ApiAuthRoute
     }
+    '/api/translate/$': {
+      id: '/api/translate/$'
+      path: '/api/translate/$'
+      fullPath: '/api/translate/$'
+      preLoaderRoute: typeof ApiTranslateSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/posts/edit/$id': {
       id: '/admin/posts/edit/$id'
       path: '/edit/$id'
@@ -1323,6 +1343,7 @@ const rootRouteChildren: RootRouteChildren = {
   MomentsAtomDotxmlRoute: MomentsAtomDotxmlRoute,
   MomentsFeedDotjsonRoute: MomentsFeedDotjsonRoute,
   MomentsRssDotxmlRoute: MomentsRssDotxmlRoute,
+  ApiTranslateSplatRoute: ApiTranslateSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
