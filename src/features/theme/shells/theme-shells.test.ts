@@ -38,7 +38,7 @@ const THEMES_UNDER_TEST = [...THEMES, fixtureTheme];
 
 const calls = vi.hoisted(() => ({
   setColourScheme: vi.fn(),
-  setLocale: vi.fn(),
+  changeLanguage: vi.fn(),
 }));
 vi.mock("@/components/common/colour-scheme-provider", () => ({
   useColourScheme: () => ({
@@ -49,7 +49,6 @@ vi.mock("@/components/common/colour-scheme-provider", () => ({
 }));
 vi.mock("@/paraglide/runtime", async () => ({
   ...(await vi.importActual("@/paraglide/runtime")),
-  setLocale: calls.setLocale,
 }));
 
 const NAV_OPTIONS: Array<NavOption> = [
@@ -445,22 +444,33 @@ describe.each(
   });
 
   it("switches the colour scheme and the language", async () => {
-    await renderShell(theme, { pageKind: "inner" });
+    // The language menu is driven by translate.js (site-translator.tsx).
+    window.translate = {
+      language: { getCurrent: () => "chinese_simplified", setLocal: () => {} },
+      changeLanguage: calls.changeLanguage,
+    } as unknown as typeof window.translate;
+    try {
+      await renderShell(theme, { pageKind: "inner" });
 
-    fireEvent.click(
-      screen.getAllByRole("button", {
-        name: m.colour_scheme_toggle_title({
-          scheme: m.colour_scheme_system(),
-        }),
-      })[0],
-    );
-    expect(calls.setColourScheme).toHaveBeenCalledWith("light");
+      fireEvent.click(
+        screen.getAllByRole("button", {
+          name: m.colour_scheme_toggle_title({
+            scheme: m.colour_scheme_system(),
+          }),
+        })[0],
+      );
+      expect(calls.setColourScheme).toHaveBeenCalledWith("light");
 
-    fireEvent.click(
-      screen.getAllByRole("button", { name: m.common_switch_language() })[0],
-    );
-    fireEvent.click(await findInPopover("menuitemradio", { name: "English" }));
-    expect(calls.setLocale).toHaveBeenCalledWith("en");
+      fireEvent.click(
+        screen.getAllByRole("button", { name: m.common_switch_language() })[0],
+      );
+      fireEvent.click(
+        await findInPopover("menuitemradio", { name: "English" }),
+      );
+      expect(calls.changeLanguage).toHaveBeenCalledWith("english");
+    } finally {
+      delete window.translate;
+    }
   });
 
   // The band of 「沉浸」 is a second navigation on the page; a name tells

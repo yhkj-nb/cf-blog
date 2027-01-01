@@ -14,6 +14,7 @@ interface TranslatorApi {
     setLocal: (language: string) => void;
     getCurrent: () => string | null;
   };
+  changeLanguage: (languageName: string) => void;
   selectLanguageTag: {
     show: boolean;
     alreadyRender: boolean;
@@ -37,11 +38,11 @@ declare global {
 }
 
 const SCRIPT_ID = "site-translator-script";
-const STYLE_ID = "site-translator-style";
 const SCRIPT_SRC = "/translate.js";
 const LOCAL_LANGUAGE = "chinese_simplified";
 
-const LANGUAGES = [
+/** Languages offered by the site's translation switchers (menu and navbar). */
+export const TRANSLATOR_LANGUAGES = [
   { id: "chinese_simplified", name: "简体中文" },
   { id: "english", name: "English" },
   { id: "japanese", name: "日本語" },
@@ -50,45 +51,35 @@ const LANGUAGES = [
   { id: "german", name: "Deutsch" },
   { id: "spanish", name: "Español" },
   { id: "russian", name: "Русский" },
-];
+] as const;
 
-const STYLE = `
-#translate {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 9999;
+/** The language translate.js is currently showing, if it is one of ours. */
+export function translatorCurrentLanguage(): string | null {
+  const id = window.translate?.language.getCurrent();
+  if (!id) return null;
+  return TRANSLATOR_LANGUAGES.some((language) => language.id === id)
+    ? id
+    : null;
 }
-#translateSelectLanguage {
-  padding: 6px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--fuwari-border, rgba(128, 128, 128, 0.3));
-  background: var(--fuwari-card-bg, #ffffff);
-  color: var(--fuwari-fore, #333333);
-  font-size: 13px;
-  cursor: pointer;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+
+/** Switch the whole site to a language of {@link TRANSLATOR_LANGUAGES}. */
+export function translatorChangeLanguage(id: string): void {
+  window.translate?.changeLanguage(id);
 }
-body[data-translator-off="true"] #translate {
-  display: none !important;
-}
-`;
 
 function initTranslator() {
   const t = window.translate;
   if (!t) return false;
   t.language.setLocal(LOCAL_LANGUAGE);
-  t.request.api.language = LANGUAGES;
-  t.selectLanguageTag.show = true;
+  t.request.api.language = [...TRANSLATOR_LANGUAGES];
+  // The switcher lives in the menu and the navbar (see language-switcher.tsx);
+  // translate.js's own floating select stays off.
+  t.selectLanguageTag.show = false;
   for (const tag of ["code", "pre", "textarea"]) {
     if (!t.ignore.tag.includes(tag)) t.ignore.tag.push(tag);
   }
   t.listener.start();
   t.execute();
-  if (!document.getElementById("translateSelectLanguage")) {
-    t.selectLanguageTag.alreadyRender = false;
-    t.selectLanguageTag.refreshRender();
-  }
   return true;
 }
 
@@ -109,15 +100,6 @@ function loadTranslator(onReady: () => void) {
 
 export function SiteTranslator({ enabled }: { enabled: boolean }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-
-  // Style stays mounted so the switcher can be hidden on Admin without a flash.
-  useEffect(() => {
-    if (document.getElementById(STYLE_ID)) return;
-    const style = document.createElement("style");
-    style.id = STYLE_ID;
-    style.textContent = STYLE;
-    document.head.appendChild(style);
-  }, []);
 
   useEffect(() => {
     document.body.dataset.translatorOff = enabled ? "false" : "true";

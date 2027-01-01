@@ -14,12 +14,11 @@ import type {
   NavOption,
   UserInfo,
 } from "@/components/layout/layout-props";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { TranslateLanguageMenu } from "./language-switcher";
 import { isNavGroup } from "./nav-options";
 import { PublicNavLink } from "./public-nav-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { m } from "@/paraglide/messages";
-import { getLocale, setLocale } from "@/paraglide/runtime";
 import "./mobile-menu.css";
 
 interface MobileMenuProps {
@@ -215,18 +214,7 @@ export function MobileMenu({
             className="public-menu-colour-scheme"
             label={schemeLabel}
           />
-          <SegmentedControl
-            className="public-menu-languages"
-            aria-label={m.common_switch_language()}
-            track={false}
-            size="sm"
-            value={getLocale()}
-            onValueChange={(locale) => setLocale(locale)}
-            items={[
-              { value: "zh", label: "中文" },
-              { value: "en", label: "English" },
-            ]}
-          />
+          <TranslateLanguageMenu className="public-menu-languages" />
         </div>
       )}
     </>

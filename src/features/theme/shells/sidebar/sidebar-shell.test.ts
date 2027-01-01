@@ -677,7 +677,7 @@ describe("the top bar", () => {
       within(drawer).getByRole("link", { name: m.nav_login_register() }),
     ).toBeTruthy();
     expect(
-      within(drawer).getByRole("radiogroup", {
+      within(drawer).getByRole("button", {
         name: m.common_switch_language(),
       }),
     ).toBeTruthy();

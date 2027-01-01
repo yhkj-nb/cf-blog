@@ -31,6 +31,9 @@ export function useMenuPanel(
       ?.focus({ preventScroll: true });
     const pointer = (event: PointerEvent) => {
       const target = event.target as Node;
+      // A menu portalled to the body (such as the language picker) is part
+      // of the panel's interaction though it lives outside its DOM.
+      if (target instanceof Element && target.closest(".fuwari-float")) return;
       if (
         !panelRef.current?.contains(target) &&
         !triggerRef.current?.contains(target)
@@ -87,10 +90,13 @@ export function useMenuPanel(
       inert: !open,
       "aria-hidden": !open,
       onBlur: (event: FocusEvent<HTMLDivElement>) => {
+        const next = event.relatedTarget;
+        // Focus moving into a portalled popover stays in the panel's care.
         if (
-          event.relatedTarget &&
-          !event.currentTarget.contains(event.relatedTarget as Node) &&
-          event.relatedTarget !== triggerRef.current
+          next &&
+          !(next instanceof Element && next.closest(".fuwari-float")) &&
+          !event.currentTarget.contains(next as Node) &&
+          next !== triggerRef.current
         )
           setOpen(false);
       },
