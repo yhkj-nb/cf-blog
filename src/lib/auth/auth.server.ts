@@ -154,7 +154,7 @@ export function getAuth({ db, env }: { db: DB; env: Env }) {
                   authorizationUrl: `${unifiedIssuer}/oauth/authorize`,
                   tokenUrl: `${unifiedIssuer}/oauth/token`,
                   userInfoUrl: `${unifiedIssuer}/oauth/userinfo`,
-                  redirectURI: `${BETTER_AUTH_URL.replace(/\/+$/, "")}/api/auth/oauth2/callback/yunhen`,
+                  redirectURI: `${BETTER_AUTH_URL.replace(/\/+$/, "")}/api/auth/callback/yunhen`,
                   scopes: ["openid", "profile", "email"],
                   pkce: true,
                   authentication: "post",
