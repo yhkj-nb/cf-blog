@@ -54,7 +54,12 @@ export function TranslateLanguageMenu({
         translatorChangeLanguage(id);
       }}
       ariaLabel={m.common_switch_language()}
-      triggerClassName={cn("group", className)}
+      triggerClassName={cn(
+        icon
+          ? "group"
+          : "group fuwari-input inline-flex w-auto items-center gap-2 text-left",
+        className,
+      )}
       trigger={
         icon ? (
           <>

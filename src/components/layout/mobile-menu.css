@@ -149,9 +149,17 @@
   font-size: 12px !important;
   border-radius: 8px;
 }
+/* The language picker keeps its label and chevron on one row, at the same
+   height and weight as the colour scheme above it. */
 .public-menu-languages {
-  --fuwari-segment-height: 44px;
-  --fuwari-segment-padding-x: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 8px 10px !important;
+  border-radius: 8px;
+  font-size: 12px !important;
+  white-space: nowrap;
 }
 .public-menu-loading {
   padding: 16px;
